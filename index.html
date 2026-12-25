@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>Nitro Highway 3D</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#fff}
+button{font-family:inherit;cursor:pointer}
+#game{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 14px 0;display:none;justify-content:space-between;align-items:flex-start;z-index:5;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.65)}
+body[data-state="playing"] #hud,body[data-state="paused"] #hud,body[data-state="over"] #hud{display:flex}
+#speed{font-size:clamp(34px,8vmin,64px);font-weight:800;line-height:1;font-style:italic}
+.unit{font-size:11px;letter-spacing:2px;opacity:.9}
+#nbar{width:clamp(110px,26vmin,180px);height:10px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;margin:8px 0 3px;border:1px solid rgba(255,255,255,.55)}
+#nfill{height:100%;width:100%;background:linear-gradient(90deg,#ff8a00,#ffe066)}
+#hudC{text-align:center}
+#dist{font-size:clamp(20px,5vmin,34px);font-weight:700}
+#hudR{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+#coins{font-size:clamp(18px,4.5vmin,28px);font-weight:700;display:flex;align-items:center;gap:6px}
+.dot{width:.8em;height:.8em;border-radius:50%;display:inline-block;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc107 60%,#b8860b)}
+#btnPause{pointer-events:auto;width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.75);background:rgba(0,0,0,.4);color:#fff;font-size:18px;font-weight:700}
+
+/* ---------- Touch buttons ---------- */
+#touch{position:fixed;left:0;right:0;bottom:0;padding:0 18px calc(env(safe-area-inset-bottom) + 18px);display:none;justify-content:space-between;align-items:flex-end;z-index:6;pointer-events:none}
+body.touch[data-state="playing"] #touch{display:flex}
+.pad{display:flex;gap:14px}
+.tbtn{pointer-events:auto;width:clamp(72px,17vmin,110px);height:clamp(72px,17vmin,110px);border-radius:50%;border:3px solid rgba(255,255,255,.8);background:rgba(20,30,60,.5);color:#fff;font-size:clamp(26px,6vmin,40px);font-weight:800}
+.tbtn.on{background:rgba(255,138,0,.8)}
+.tbtn.nitro{background:rgba(255,100,0,.6);font-size:clamp(14px,3.4vmin,20px);letter-spacing:1px}
+
+/* ---------- Overlays ---------- */
+.overlay{position:fixed;left:0;top:0;right:0;bottom:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(5,10,25,.68);z-index:10;padding:20px}
+.overlay.show{display:flex}
+h1{font-size:clamp(34px,9vmin,64px);font-style:italic;font-weight:900;margin:0 0 10px;line-height:1.05;background:linear-gradient(#ffffff,#ffb300);-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:clamp(30px,8vmin,54px);margin:0 0 8px;font-weight:900;color:#ff5252}
+h2.pz{color:#ffd54f}
+.sub{font-size:18px;margin:6px 0 14px;opacity:.95}
+.stat{font-size:clamp(16px,4vmin,22px);margin:3px 0}
+.stat b{color:#ffd54f}
+.newbest{color:#7CFC8A;font-weight:800;font-size:20px;margin:8px 0;display:none}
+.help{font-size:13px;opacity:.8;max-width:420px;line-height:1.6;margin-top:16px}
+.big{font-size:22px;font-weight:800;padding:14px 38px;border-radius:40px;border:0;color:#fff;margin:8px;background:linear-gradient(#ffb300,#ff6d00);box-shadow:0 6px 18px rgba(255,109,0,.45)}
+.big.alt{background:linear-gradient(#5a78b0,#2c3e66);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+</style>
+</head>
+<body data-state="menu">
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="hudL">
+    <div id="speed">0</div>
+    <div class="unit">KM/H</div>
+    <div id="nbar"><div id="nfill"></div></div>
+    <div class="unit">NITRO</div>
+  </div>
+  <div id="hudC">
+    <div class="unit">DISTANCE</div>
+    <div id="dist">0 m</div>
+    <div class="unit">SCORE <span id="score">0</span></div>
+  </div>
+  <div id="hudR">
+    <div id="coins"><span class="dot"></span><span id="coinN">0</span></div>
+    <button id="btnPause">&#10074;&#10074;</button>
+  </div>
+</div>
+
+<div id="touch">
+  <div class="pad">
+    <button id="tLeft" class="tbtn">&#9664;</button>
+    <button id="tRight" class="tbtn">&#9654;</button>
+  </div>
+  <button id="tNitro" class="tbtn nitro">NITRO</button>
+</div>
+
+<div id="menu" class="overlay show">
+  <h1>NITRO<br>HIGHWAY 3D</h1>
+  <div class="sub">Best Score: <b id="bestM">0</b></div>
+  <button id="btnStart" class="big">&#9654; START</button>
+  <div class="help">Keyboard: &larr; &rarr; or A / D = Steer &bull; SPACE or SHIFT = Nitro &bull; P = Pause<br>Mobile: use the on-screen buttons. Collect coins to refill nitro!</div>
+</div>
+
+<div id="pause" class="overlay">
+  <h2 class="pz">PAUSED</h2>
+  <button id="btnResume" class="big">&#9654; RESUME</button>
+  <button id="btnPRestart" class="big alt">&#8635; RESTART</button>
+</div>
+
+<div id="over" class="overlay">
+  <h2>CRASH!</h2>
+  <div class="stat">Score: <b id="oScore">0</b></div>
+  <div class="stat">Distance: <b id="oDist">0</b></div>
+  <div class="stat">Coins: <b id="oCoins">0</b></div>
+  <div class="stat">Best: <b id="oBest">0</b></div>
+  <div id="newBest" class="newbest">&#9733; NEW HIGH SCORE! &#9733;</div>
+  <button id="btnRestart" class="big">&#8635; RESTART</button>
+  <button id="btnMenu" class="big alt">MAIN MENU</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+
+if (typeof THREE === 'undefined') {
+  document.body.innerHTML = '<p style="color:#fff;padding:24px;font-family:sans-serif;font-size:18px">Three.js \u0932\u094B\u0921 \u0928\u0939\u0940\u0902 \u0939\u0941\u0906\u0964 \u0907\u0902\u091F\u0930\u0928\u0947\u091F \u091A\u093E\u0932\u0942 \u0915\u0930\u0915\u0947 \u092A\u0947\u091C \u0926\u094B\u092C\u093E\u0930\u093E \u0916\u094B\u0932\u0947\u0902\u0964<br>(Three.js did not load. Turn on internet and reopen the page.)</p>';
+  return;
+}
+
+/* ================= Helpers ================= */
+var $ = function(id){ return document.getElementById(id); };
+var rand = function(a,b){ return a + Math.random()*(b-a); };
+var mat = function(c){ return new THREE.MeshLambertMaterial({color:c}); };
+var basic = function(c){ return new THREE.MeshBasicMaterial({color:c}); };
+
+var LANES = [-3.4, 0, 3.4];
+var LANE_SPEED = [24, 19, 14];
+var MAX_X = 4.9;
+var KEY = 'nitroHighway3D_best';
+
+/* ================= State ================= */
+var state = 'menu';
+var speed = 26, distance = 0, coinsGot = 0, nitro = 100, nitroOn = false;
+var playerX = 0, vx = 0, shake = 0, overT = 0, newBest = false;
+var spawnD = 40, coinD = 70;
+var best = 0;
+try { best = parseInt(localStorage.getItem(KEY) || '0', 10) || 0; } catch (e) {}
+var input = { left:false, right:false, nitro:false };
+
+/* ================= Renderer / Scene ================= */
+var canvas = $('game');
+var renderer = new THREE.WebGLRenderer({ canvas:canvas, antialias:false, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+
+var SKY = 0x8fd0f5;
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 70, 300);
+
+var camera = new THREE.PerspectiveCamera(62, 1, 0.1, 400);
+var baseFov = 62, camZ = 9.2, camY = 4.3;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x4a7a3a, 0.9));
+var sunLight = new THREE.DirectionalLight(0xffffff, 0.7);
+sunLight.position.set(30, 60, 20);
+scene.add(sunLight);
+
+var sunBall = new THREE.Mesh(new THREE.SphereGeometry(14, 12, 12), new THREE.MeshBasicMaterial({ color:0xfff2a8, fog:false }));
+sunBall.position.set(60, 90, -300);
+scene.add(sunBall);
+
+/* ================= Road & ground ================= */
+var ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), mat(0x4c9a3d));
+ground.rotation.x = -Math.PI/2; ground.position.set(0, -0.1, -400);
+scene.add(ground);
+
+var road = new THREE.Mesh(new THREE.PlaneGeometry(12, 900), mat(0x34373d));
+road.rotation.x = -Math.PI/2; road.position.set(0, 0, -420);
+scene.add(road);
+
+[-1, 1].forEach(function(s){
+  var edge = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 900), basic(0xf2f2f2));
+  edge.rotation.x = -Math.PI/2; edge.position.set(s*5.7, 0.05, -420);
+  scene.add(edge);
+});
+
+var dashGeo = new THREE.PlaneGeometry(0.22, 5);
+dashGeo.rotateX(-Math.PI/2);
+var dashMat = basic(0xffffff);
+var DASH_GAP = 14, DASH_N = 26;
+var dashes = [];
+for (var l = 0; l < 2; l++) {
+  for (var i = 0; i < DASH_N; i++) {
+    var d = new THREE.Mesh(dashGeo, dashMat);
+    d.position.set(l ? 1.7 : -1.7, 0.06, 20 - i*DASH_GAP);
+    scene.add(d); dashes.push(d);
+  }
+}
+
+/* ================= Trees ================= */
+var trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 1.4, 5); trunkGeo.translate(0, 0.7, 0);
+var leaf1Geo = new THREE.ConeGeometry(1.4, 3.4, 6); leaf1Geo.translate(0, 3.1, 0);
+var leaf2Geo = new THREE.ConeGeometry(1.0, 2.4, 6); leaf2Geo.translate(0, 4.4, 0);
+var trunkMat = mat(0x6b4a2b);
+var leafMats = [mat(0x2e7d32), mat(0x388e3c), mat(0x1b5e20)];
+var TREE_N = 36, TREE_LEN = 330;
+var trees = [];
+for (var t = 0; t < TREE_N; t++) {
+  var tg = new THREE.Group();
+  var lm = leafMats[t % 3];
+  tg.add(new THREE.Mesh(trunkGeo, trunkMat));
+  tg.add(new THREE.Mesh(leaf1Geo, lm));
+  tg.add(new THREE.Mesh(leaf2Geo, lm));
+  var side = (t % 2) ? 1 : -1;
+  tg.userData.side = side;
+  tg.position.set(side * rand(9, 22), 0, 30 - t*(TREE_LEN/TREE_N));
+  tg.scale.setScalar(rand(0.8, 1.5));
+  scene.add(tg); trees.push(tg);
+}
+
+/* ================= Mountains ================= */
+var coneGeo = new THREE.ConeGeometry(1, 1, 7); coneGeo.translate(0, 0.5, 0);
+var snowMat = mat(0xf4f8ff);
+var mountMats = [mat(0x6b7a8f), mat(0x7d6e63), mat(0x5f6f5a)];
+var MOUNT_N = 14, MOUNT_LEN = 420;
+var mounts = [];
+function shapeMountain(m, side){
+  var r = rand(18, 36), h = rand(26, 56);
+  m.scale.set(r, h, r);
+  m.position.x = side * rand(55, 115);
+}
+for (var q = 0; q < MOUNT_N; q++) {
+  var mg = new THREE.Group();
+  mg.add(new THREE.Mesh(coneGeo, mountMats[q % 3]));
+  var cap = new THREE.Mesh(coneGeo, snowMat);
+  cap.scale.set(0.3, 0.3, 0.3); cap.position.y = 0.7;
+  mg.add(cap);
+  var ms = (q % 2) ? 1 : -1;
+  mg.userData.side = ms;
+  shapeMountain(mg, ms);
+  mg.position.z = 40 - q*(MOUNT_LEN/MOUNT_N);
+  scene.add(mg); mounts.push(mg);
+}
+
+/* ================= Car builders ================= */
+var wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.32, 10); wheelGeo.rotateZ(Math.PI/2);
+var spokeGeo = new THREE.BoxGeometry(0.34, 0.12, 0.62);
+var wheelMat = mat(0x111111), spokeMat = mat(0xcfd8dc);
+var glassMat = mat(0x25465f), darkMat = mat(0x20252b);
+var tailMat = basic(0xff2222), headMat = basic(0xfff3b0), whiteMat = mat(0xffffff);
+
+function box(w, h, d, m, x, y, z, parent){
+  var mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+function addWheels(g, x, zs, r, spokes){
+  var list = [], s = r / 0.4;
+  zs.forEach(function(z){
+    [-1, 1].forEach(function(sx){
+      var w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.scale.set(1, s, s);
+      w.position.set(sx*x, r, z);
+      if (spokes) w.add(new THREE.Mesh(spokeGeo, spokeMat));
+      g.add(w); list.push(w);
+    });
+  });
+  g.userData.wheels = list;
+}
+function makeCar(color, sport){
+  var g = new THREE.Group();
+  var body = mat(color);
+  box(1.8, 0.5, 4.0, body, 0, 0.55, 0, g);
+  box(1.7, 0.28, 1.5, body, 0, 0.82, -1.15, g);
+  box(1.5, 0.5, 1.7, glassMat, 0, 1.05, 0.35, g);
+  box(1.4, 0.07, 1.3, body, 0, 1.34, 0.4, g);
+  [-0.6, 0.6].forEach(function(x){
+    box(0.4, 0.14, 0.05, headMat, x, 0.62, -2.01, g);
+    box(0.4, 0.12, 0.05, tailMat, x, 0.65, 2.01, g);
+  });
+  addWheels(g, 0.93, [-1.3, 1.3], 0.38, sport);
+  if (sport) {
+    box(1.9, 0.12, 4.1, darkMat, 0, 0.3, 0, g);
+    box(1.8, 0.07, 0.45, darkMat, 0, 1.18, 1.85, g);
+    box(0.08, 0.3, 0.1, darkMat, -0.6, 1.02, 1.85, g);
+    box(0.08, 0.3, 0.1, darkMat, 0.6, 1.02, 1.85, g);
+    box(0.3, 0.02, 3.0, whiteMat, 0, 0.97, -0.9, g);
+  }
+  return g;
+}
+function makeTruck(color){
+  var g = new THREE.Group();
+  box(2.0, 0.35, 5.2, darkMat, 0, 0.6, 0, g);
+  box(2.0, 1.5, 1.5, mat(color), 0, 1.55, -1.9, g);
+  box(1.7, 0.5, 0.05, glassMat, 0, 1.9, -2.66, g);
+  box(2.1, 2.1, 3.5, mat(0xd8dde2), 0, 1.95, 0.85, g);
+  [-0.7, 0.7].forEach(function(x){
+    box(0.4, 0.14, 0.05, headMat, x, 0.9, -2.62, g);
+    box(0.4, 0.14, 0.05, tailMat, x, 0.9, 2.61, g);
+  });
+  addWheels(g, 1.0, [-1.9, 0.8, 1.9], 0.48, false);
+  return g;
+}
+
+/* ================= Player car ================= */
+var player = makeCar(0xe53935, true);
+var flameGroup = new THREE.Group();
+var flameGeo = new THREE.ConeGeometry(0.2, 1.5, 7); flameGeo.rotateX(Math.PI/2);
+var flameInGeo = new THREE.ConeGeometry(0.1, 1.2, 6); flameInGeo.rotateX(Math.PI/2);
+var flameMat = basic(0xff8a00), flameInMat = basic(0x7fd6ff);
+var flames = [];
+[-0.55, 0.55].forEach(function(x){
+  var f = new THREE.Group();
+  f.add(new THREE.Mesh(flameGeo, flameMat));
+  f.add(new THREE.Mesh(flameInGeo, flameInMat));
+  f.position.set(x, 0.55, 2.75);
+  flameGroup.add(f); flames.push(f);
+});
+flameGroup.visible = false;
+player.add(flameGroup);
+scene.add(player);
+
+/* ================= Traffic & coins ================= */
+var CAR_COLORS = [0x1e88e5, 0xfdd835, 0x43a047, 0x8e24aa, 0xfb8c00, 0x00acc1, 0xe0e0e0, 0x6d4c41, 0xd81b60];
+var traffic = [];
+for (var n = 0; n < 12; n++) {
+  var isTruck = n >= 9;
+  var tm = isTruck ? makeTruck(CAR_COLORS[(n*3) % CAR_COLORS.length]) : makeCar(CAR_COLORS[n % CAR_COLORS.length], false);
+  tm.visible = false;
+  scene.add(tm);
+  traffic.push({ m:tm, active:false, lane:0, spd:0, hl:isTruck ? 2.7 : 2.05, hw:isTruck ? 1.05 : 0.9 });
+}
+
+var coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.1, 14); coinGeo.rotateX(Math.PI/2);
+var coinMat = new THREE.MeshLambertMaterial({ color:0xffc107, emissive:0x553300 });
+var coinsArr = [];
+for (var c = 0; c < 20; c++) {
+  var cm = new THREE.Mesh(coinGeo, coinMat);
+  cm.visible = false;
+  scene.add(cm);
+  coinsArr.push({ m:cm, active:false, lane:0 });
+}
+
+function trafficIn(l, z0, z1){
+  for (var i = 0; i < traffic.length; i++) {
+    var v = traffic[i];
+    if (v.active && v.lane === l && v.m.position.z > z0 && v.m.position.z < z1) return true;
+  }
+  return false;
+}
+function coinsIn(l, z0, z1){
+  for (var i = 0; i < coinsArr.length; i++) {
+    var k = coinsArr[i];
+    if (k.active && k.lane === l && k.m.position.z > z0 && k.m.position.z < z1) return true;
+  }
+  return false;
+}
+function shuffled(){ return [0, 1, 2].sort(function(){ return Math.random() - 0.5; }); }
+
+function spawnTraffic(){
+  var busy = 0;
+  for (var l = 0; l < 3; l++) if (trafficIn(l, -262, -170)) busy++;
+  if (busy >= 2) return;
+  var free = traffic.filter(function(v){ return !v.active; });
+  if (!free.length) return;
+  var order = shuffled();
+  for (var i = 0; i < 3; i++) {
+    var ln = order[i];
+    if (!trafficIn(ln, -262, -188) && !coinsIn(ln, -262, -188)) {
+      var v = free[(Math.random()*free.length) | 0];
+      v.active = true; v.lane = ln; v.spd = LANE_SPEED[ln];
+      v.m.position.set(LANES[ln], 0, -220);
+      v.m.visible = true;
+      return;
+    }
+  }
+}
+function spawnCoins(){
+  var free = coinsArr.filter(function(k){ return !k.active; });
+  if (free.length < 5) return;
+  var order = shuffled();
+  for (var i = 0; i < 3; i++) {
+    var ln = order[i];
+    if (!trafficIn(ln, -262, 6) && !coinsIn(ln, -262, -180)) {
+      for (var j = 0; j < 5; j++) {
+        var k = free[j];
+        k.active = true; k.lane = ln;
+        k.m.visible = true;
+        k.m.position.set(LANES[ln], 1.0, -220 - j*4);
+      }
+      return;
+    }
+  }
+}
+
+/* ================= HUD ================= */
+var elSpeed = $('speed'), elDist = $('dist'), elScore = $('score'), elCoins = $('coinN'), elNitro = $('nfill');
+function setText(el, v){ if (el._v !== v) { el._v = v; el.textContent = v; } }
+function calcScore(){ return Math.floor(distance) + coinsGot*50; }
+function fmtDist(){ return distance < 1000 ? Math.floor(distance) + ' m' : (distance/1000).toFixed(2) + ' km'; }
+function updateHud(){
+  setText(elSpeed, String(Math.round(speed*3.6)));
+  setText(elDist, fmtDist());
+  setText(elScore, String(calcScore()));
+  setText(elCoins, String(coinsGot));
+  var w = Math.round(nitro) + '%';
+  if (elNitro._w !== w) { elNitro._w = w; elNitro.style.width = w; }
+}
+
+/* ================= Game flow ================= */
+function setState(s){ state = s; document.body.setAttribute('data-state', s); }
+function clearInput(){
+  input.left = input.right = input.nitro = false;
+  ['tLeft','tRight','tNitro'].forEach(function(id){ $(id).classList.remove('on'); });
+}
+function showOnly(id){
+  ['menu','pause','over'].forEach(function(o){ $(o).classList.remove('show'); });
+  if (id) $(id).classList.add('show');
+}
+function resetGame(){
+  distance = 0; coinsGot = 0; nitro = 100; playerX = 0; vx = 0; speed = 26;
+  spawnD = 40; coinD = 70; shake = 0; overT = 0; newBest = false; nitroOn = false;
+  player.position.set(0, 0, 0); player.rotation.set(0, 0, 0);
+  flameGroup.visible = false;
+  traffic.forEach(function(v){ v.active = false; v.m.visible = false; });
+  coinsArr.forEach(function(k){ k.active = false; k.m.visible = false; });
+  clearInput();
+}
+function startGame(){ resetGame(); showOnly(null); setState('playing'); }
+function toMenu(){ resetGame(); $('bestM').textContent = best; showOnly('menu'); setState('menu'); }
+function pauseGame(){ if (state === 'playing') { clearInput(); setState('paused'); showOnly('pause'); } }
+function resumeGame(){ if (state === 'paused') { showOnly(null); setState('playing'); } }
+function togglePause(){ if (state === 'playing') pauseGame(); else if (state === 'paused') resumeGame(); }
+function gameOver(){
+  setState('over');
+  clearInput();
+  flameGroup.visible = false;
+  shake = 1; overT = 0;
+  var sc = calcScore();
+  newBest = false;
+  if (sc > best) {
+    best = sc; newBest = true;
+    try { localStorage.setItem(KEY, String(best)); } catch (e) {}
+  }
+  $('oScore').textContent = sc;
+  $('oDist').textContent = fmtDist();
+  $('oCoins').textContent = coinsGot;
+  $('oBest').textContent = best;
+  $('newBest').style.display = newBest ? 'block' : 'none';
+  setTimeout(function(){ if (state === 'over') showOnly('over'); }, 700);
+}
+
+/* ================= Update ================= */
+function update(dt){
+  if (state === 'over') {
+    overT += dt;
+    shake = Math.max(0, shake - dt*1.5);
+    if (overT < 0.9) player.rotation.y += dt*7;
+    return;
+  }
+  var playing = (state === 'playing');
+  var target = 26;
+  nitroOn = false;
+  if (playing) {
+    nitroOn = input.nitro && nitro > 0;
+    target = Math.min(32 + distance/60, 62) + (nitroOn ? 30 : 0);
+    nitro = nitroOn ? Math.max(0, nitro - 30*dt) : Math.min(100, nitro + 6*dt);
+  }
+  speed += (target - speed) * Math.min(1, dt*2.2);
+  var dz = speed * dt;
+
+  /* steering */
+  var dir = playing ? ((input.right ? 1 : 0) - (input.left ? 1 : 0)) : 0;
+  vx += (dir*10.5 - vx) * Math.min(1, dt*9);
+  playerX += vx*dt;
+  if (playerX > MAX_X) { playerX = MAX_X; vx = 0; }
+  else if (playerX < -MAX_X) { playerX = -MAX_X; vx = 0; }
+  player.position.x = playerX;
+  player.rotation.y = -vx*0.035;
+  player.rotation.z = -vx*0.012;
+
+  /* wheels + flames */
+  var ws = player.userData.wheels;
+  for (var i = 0; i < ws.length; i++) ws[i].rotation.x -= dz/0.38;
+  flameGroup.visible = nitroOn;
+  if (nitroOn) {
+    for (var f = 0; f < flames.length; f++) {
+      var s = 0.8 + Math.random()*0.5;
+      flames[f].scale.z = s;
+      flames[f].position.z = 2.0 + 0.75*s;
+    }
+  }
+
+  /* scenery */
+  for (i = 0; i < dashes.length; i++) {
+    dashes[i].position.z += dz;
+    if (dashes[i].position.z > 20) dashes[i].position.z -= DASH_N*DASH_GAP;
+  }
+  for (i = 0; i < trees.length; i++) {
+    var tr = trees[i];
+    tr.position.z += dz;
+    if (tr.position.z > 32) {
+      tr.position.z -= TREE_LEN;
+      tr.position.x = tr.userData.side * rand(9, 22);
+      tr.scale.setScalar(rand(0.8, 1.5));
+    }
+  }
+  for (i = 0; i < mounts.length; i++) {
+    var mo = mounts[i];
+    mo.position.z += dz;
+    if (mo.position.z > 45) {
+      mo.position.z -= MOUNT_LEN;
+      shapeMountain(mo, mo.userData.side);
+    }
+  }
+  for (i = 0; i < coinsArr.length; i++) {
+    var k = coinsArr[i];
+    if (!k.active) continue;
+    k.m.position.z += dz;
+    k.m.rotation.y += dt*4;
+    if (k.m.position.z > 15) { k.active = false; k.m.visible = false; continue; }
+    if (playing && Math.abs(k.m.position.z) < 1.8 && Math.abs(k.m.position.x - playerX) < 1.5) {
+      k.active = false; k.m.visible = false;
+      coinsGot++;
+      nitro = Math.min(100, nitro + 12);
+    }
+  }
+
+  /* traffic + collisions */
+  for (i = 0; i < traffic.length; i++) {
+    var v = traffic[i];
+    if (!v.active) continue;
+    v.m.position.z += (speed - v.spd) * dt;
+    if (v.m.position.z > 22) { v.active = false; v.m.visible = false; continue; }
+    if (playing &&
+        Math.abs(v.m.position.x - playerX) < v.hw + 0.8 &&
+        Math.abs(v.m.position.z) < v.hl + 1.6) {
+      gameOver();
+      return;
+    }
+  }
+
+  /* spawning */
+  if (playing) {
+    distance += dz;
+    spawnD -= dz;
+    if (spawnD <= 0) { spawnTraffic(); spawnD = rand(28, 55); }
+    coinD -= dz;
+    if (coinD <= 0) { spawnCoins(); coinD = rand(90, 150); }
+  }
+}
+
+/* ================= Camera ================= */
+function updateCamera(dt){
+  var wantFov = baseFov + (nitroOn ? 9 : 0);
+  if (Math.abs(camera.fov - wantFov) > 0.05) {
+    camera.fov += (wantFov - camera.fov) * Math.min(1, dt*5);
+    camera.updateProjectionMatrix();
+  }
+  var sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.8 : 0;
+  var sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.5 : 0;
+  camera.position.set(playerX*0.55 + sx, camY + sy, camZ);
+  camera.lookAt(playerX*0.35, 1.0, -16);
+}
+
+/* ================= Resize ================= */
+function resize(){
+  var w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  var aspect = w / h;
+  camera.aspect = aspect;
+  baseFov = aspect < 1 ? 80 : 62;
+  camera.fov = baseFov;
+  var halfTan = Math.tan(baseFov * Math.PI / 360) * aspect;
+  camZ = Math.max(9.2, 6.4 / halfTan);
+  camY = 4.3 + (camZ - 9.2) * 0.35;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function(){ setTimeout(resize, 200); });
+
+/* ================= Input ================= */
+var KEYMAP = { ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right',
+               Space:'nitro', ShiftLeft:'nitro', ShiftRight:'nitro', ArrowUp:'nitro', KeyW:'nitro' };
+window.addEventListener('keydown', function(e){
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
+  var k = KEYMAP[e.code];
+  if (k) { input[k] = true; e.preventDefault(); }
+});
+window.addEventListener('keyup', function(e){
+  var k = KEYMAP[e.code];
+  if (k) { input[k] = false; e.preventDefault(); }
+});
+window.addEventListener('blur', clearInput);
+document.addEventListener('visibilitychange', function(){ if (document.hidden) pauseGame(); });
+document.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+
+function bindHold(id, key){
+  var el = $(id);
+  function down(e){ e.preventDefault(); input[key] = true; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (x) {} }
+  function up(e){ input[key] = false; el.classList.remove('on'); }
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('lostpointercapture', up);
+}
+bindHold('tLeft', 'left');
+bindHold('tRight', 'right');
+bindHold('tNitro', 'nitro');
+
+function onClick(id, fn){
+  $(id).addEventListener('click', function(e){ e.currentTarget.blur(); fn(); });
+}
+onClick('btnStart', startGame);
+onClick('btnRestart', startGame);
+onClick('btnPRestart', startGame);
+onClick('btnResume', resumeGame);
+onClick('btnMenu', toMenu);
+onClick('btnPause', pauseGame);
+
+if ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) document.body.classList.add('touch');
+
+/* ================= Main loop ================= */
+$('bestM').textContent = best;
+resize();
+resetGame();
+
+var last = performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  var dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt <= 0) return;
+  if (state !== 'paused') update(dt);
+  updateCamera(dt);
+  if (state !== 'menu') updateHud();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+  /* Player ID */
+var playerId;
+
+try {
+  playerId = localStorage.getItem("nitro_player_id");
+
+  if (!playerId) {
+    playerId = "player_" + Date.now() + "_" +
+      Math.random().toString(36).slice(2);
+
+    localStorage.setItem("nitro_player_id", playerId);
+  }
+} catch (e) {
+  playerId = null;
+}
+/* Firebase Connection */
+import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js")
+.then(({ initializeApp }) => {
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBSHLQ0aVLj6BJXZ4COcVIw4qSqBRs5YCg",
+    authDomain: "nitro-highway3d.firebaseapp.com",
+    databaseURL: "https://nitro-highway3d-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "nitro-highway3d",
+    storageBucket: "nitro-highway3d.firebasestorage.app",
+    messagingSenderId: "827782195837",
+    appId: "1:827782195837:web:bea2637fa522c824f29f14"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  import("https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js")
+.then(({ getDatabase, ref, onValue }) => {
+
+  const db = getDatabase(app);
+
+  onValue(ref(db, ".info/connected"), (snap) => {
+    if (snap.val() === true) {
+      console.log("Database connected");
+      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js")
+.then(({ ref, set, serverTimestamp }) => {
+
+  if (!playerId) return;
+
+  set(ref(db, "players/" + playerId), {
+    lastSeen: serverTimestamp()
+  }).catch(error => {
+    console.log("Player save error:", error);
+  });
+
+});
+    }
+  });
+
+});
+
+}).catch(error => {
+  console.log("Firebase error:", error);
+});
+})();
+</script>
+</body>
+</html>
